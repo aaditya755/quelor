@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"sort"
 	"time"
 
@@ -397,37 +398,55 @@ type settleExec struct {
 	ruleID string
 }
 
-func (e *Engine) settleActiveLocked(rec *leaseRec, req quelor.SettleRequest, now time.Time) settleExec {
+// settleObserveLocked feeds what a settle says about its resources into their
+// capacity machines: explicit observations when there are any, otherwise the
+// outcome. A failed run never counts as a success for a circuit, and a
+// superseded probe says nothing about its dependency unless it was observed.
+func (e *Engine) settleObserveLocked(rec *leaseRec, req quelor.SettleRequest, done settleExec, now time.Time) []Event {
 	var evs []Event
 	if len(req.Observations) > 0 {
 		for _, o := range req.Observations {
 			s := e.res[o.Resource]
-			if s == nil {
+			if s == nil || done.failed && rec.probe[o.Resource] && !circuitFailure(o.HTTPStatus) {
 				continue
 			}
 			evs = append(evs, s.observe(o.HTTPStatus, o.RetryAfter, now)...)
 		}
-	} else if req.Outcome != nil && req.Outcome.HTTPStatus != 0 {
-		for _, id := range settleSortedKeys(rec.lease.Declared) {
-			s := e.res[id]
-			if s == nil {
-				continue
-			}
-			evs = append(evs, s.observe(req.Outcome.HTTPStatus, 0, now)...)
-		}
+		return evs
 	}
+	if req.Outcome == nil {
+		return nil
+	}
+	for _, id := range settleSortedKeys(rec.lease.Declared) {
+		s := e.res[id]
+		if s == nil {
+			continue
+		}
+		status := req.Outcome.HTTPStatus
+		if s.model == resource.ModelCircuit {
+			if rec.probe[id] && (rec.superseded || done.failed && !circuitFailure(status)) {
+				continue // probeSettled or probeReleased decides
+			}
+			if done.failed && !rec.superseded && done.result.Class == quelor.DependencyUnavailable && !circuitFailure(status) {
+				// A timed-out or refused call has no status of its own.
+				status = http.StatusServiceUnavailable
+			}
+		}
+		evs = append(evs, s.observe(status, 0, now)...)
+	}
+	return evs
+}
 
+func (e *Engine) settleActiveLocked(rec *leaseRec, req quelor.SettleRequest, now time.Time) settleExec {
 	var done settleExec
-	probeOK := true
 	if req.Outcome != nil && e.cfg.Classifier != nil {
 		cr := e.cfg.Classifier.Classify(*req.Outcome)
 		done.result.Class = cr.Class
 		done.failed = cr.Failed
 		done.ruleID = cr.RuleID
-		if cr.Failed && cr.Class == quelor.DependencyUnavailable {
-			probeOK = false
-		}
 	}
+	evs := e.settleObserveLocked(rec, req, done, now)
+	probeOK := !done.failed
 	if rec.superseded {
 		// A run replaced by a newer generation was cancelled by policy,
 		// not by a defect, whether or not an outcome or classifier is
@@ -449,6 +468,10 @@ func (e *Engine) settleActiveLocked(rec *leaseRec, req quelor.SettleRequest, now
 		for _, id := range pids {
 			s := e.res[id]
 			if s == nil {
+				continue
+			}
+			if rec.superseded {
+				s.probeReleased()
 				continue
 			}
 			evs = append(evs, s.probeSettled(probeOK, now)...)
