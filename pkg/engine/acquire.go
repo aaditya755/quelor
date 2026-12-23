@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"math"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -352,19 +353,24 @@ func (e *Engine) acquireQuotaReason(env quelor.Envelope) string {
 		return "holder-quota-exceeded"
 	}
 	for _, id := range settlePositiveKeys(env.Demands) {
-		limit, ok := q.MaxUnits[id]
-		if !ok || limit <= 0 {
-			continue
-		}
 		var used int64
 		if h != nil && h.units != nil {
 			used = h.units[id]
 		}
-		if used+env.Demands[id] > limit {
+		if overUnits(used, env.Demands[id], q.MaxUnits[id]) {
 			return "holder-quota-exceeded"
 		}
 	}
 	return ""
+}
+
+// overUnits reports whether used+n passes limit. A limit of 0 or less means
+// unlimited, but the total must still fit in an int64.
+func overUnits(used, n, limit int64) bool {
+	if limit <= 0 {
+		limit = math.MaxInt64
+	}
+	return n > limit-used
 }
 
 // deferOrDeny builds a DEFER (with a wake token waiter) or any other kind.

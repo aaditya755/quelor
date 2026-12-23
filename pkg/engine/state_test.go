@@ -237,17 +237,9 @@ func TestWindowResetAndRefund(t *testing.T) {
 		}
 		now := origin.Add(3*window + time.Nanosecond)
 		ev := s.advance(now)
-		if len(ev) != 3 {
-			t.Fatalf("events=%d", len(ev))
-		}
-		for i := range ev {
-			if ev[i].Kind != "window-reset" || ev[i].Resource != "cpu" {
-				t.Fatalf("event %+v", ev[i])
-			}
-			wantAt := origin.Add(time.Duration(i+1) * window)
-			if !ev[i].At.Equal(wantAt) {
-				t.Fatalf("event %d at %s want %s", i, ev[i].At, wantAt)
-			}
+		assertKinds(t, ev, "cpu", []string{"window-reset"})
+		if wantAt := origin.Add(3 * window); ev[0].Steps != 3 || !ev[0].At.Equal(wantAt) {
+			t.Fatalf("event %+v, want 3 steps at %s", ev[0], wantAt)
 		}
 		if s.windowID() != 3 || s.avail(now) != 10 {
 			t.Fatalf("id=%d avail=%d", s.windowID(), s.avail(now))
@@ -467,6 +459,52 @@ func TestCircuitThresholdOne(t *testing.T) {
 	assertKinds(t, ev, "cpu", []string{"half-open"})
 	if s.avail(origin.Add(5*time.Second)) != 1 {
 		t.Fatal("half-open avail")
+	}
+}
+
+func TestWindowResetEventsAfterClockJump(t *testing.T) {
+	origin := epoch()
+	tests := []struct {
+		name string
+		jump time.Duration
+		want int64
+	}{
+		{"one window", time.Millisecond, 1},
+		{"ten minutes", 10 * time.Minute, 600_000},
+		{"an hour", time.Hour, 3_600_000},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newResState(mk(resource.ModelWindowBucket, 10, 1, time.Millisecond, 0, 1), origin)
+			ev := s.advance(origin.Add(tt.jump))
+			assertKinds(t, ev, "cpu", []string{"window-reset"})
+			if ev[0].Steps != tt.want || s.windowID() != uint64(tt.want) {
+				t.Fatalf("steps=%d window=%d want %d", ev[0].Steps, s.windowID(), tt.want)
+			}
+		})
+	}
+}
+
+func TestAIMDIncreaseNearMaxInt64(t *testing.T) {
+	origin := epoch()
+	tests := []struct {
+		name string
+		eff  int64
+		want int64
+	}{
+		{"last step reaches capacity", math.MaxInt64 - 10, math.MaxInt64},
+		{"at capacity", math.MaxInt64, math.MaxInt64},
+		{"below the last step", math.MaxInt64 / 2, math.MaxInt64/2 + math.MaxInt64/20},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newResState(mk(resource.ModelLease, math.MaxInt64, 1, 0, 0, 1), origin)
+			s.setEff(tt.eff)
+			s.observe(200, 0, origin)
+			if s.effective() != tt.want {
+				t.Fatalf("eff=%d want %d", s.effective(), tt.want)
+			}
+		})
 	}
 }
 

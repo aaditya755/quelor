@@ -533,16 +533,9 @@ func (e *Engine) renewReadingReason(env quelor.Envelope, delta map[string]int64,
 
 func (e *Engine) renewQuotaReason(rec *leaseRec, delta map[string]int64) string {
 	q := e.quotaFor(rec.lease.HolderID)
-	if len(q.MaxUnits) == 0 {
-		return ""
-	}
 	h := e.holders[rec.lease.HolderID]
 	declared := rec.lease.Declared
 	for _, id := range settlePositiveKeys(delta) {
-		limit, ok := q.MaxUnits[id]
-		if !ok || limit <= 0 {
-			continue
-		}
 		used := int64(0)
 		if declared != nil {
 			used = declared[id]
@@ -550,7 +543,7 @@ func (e *Engine) renewQuotaReason(rec *leaseRec, delta map[string]int64) string 
 		if h != nil && h.units != nil && h.units[id] > used {
 			used = h.units[id]
 		}
-		if used+delta[id] > limit {
+		if overUnits(used, delta[id], q.MaxUnits[id]) {
 			return "holder-quota-exceeded"
 		}
 	}

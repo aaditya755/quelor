@@ -160,6 +160,10 @@ func (m *Manifest) WithDefaults() {
 	}
 }
 
+// maxBucketCapacity is 2^53. The gcra bucket counts tokens in a float64, which
+// cannot tell neighbouring integers apart above that.
+const maxBucketCapacity = 1 << 53
+
 // Validate checks the manifest. Zero-valued defaults are applied on a copy,
 // so Validate does not mutate the receiver. hard_budget with hold_cursor is
 // rejected: a spend-class resource must never fail open on an unknown reading.
@@ -179,6 +183,9 @@ func (m Manifest) Validate() error {
 		}
 	} else if m.Capacity <= 0 {
 		return fmt.Errorf("%w: capacity must be > 0", ErrInvalidManifest)
+	}
+	if m.CapacityModel == ModelGCRA && m.Capacity > maxBucketCapacity {
+		return fmt.Errorf("%w: gcra capacity must be <= %d", ErrInvalidManifest, int64(maxBucketCapacity))
 	}
 	needsWindow := m.CapacityModel == ModelGCRA || m.CapacityModel == ModelWindowBucket
 	if needsWindow && m.Window <= 0 {

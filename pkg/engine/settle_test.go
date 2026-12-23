@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -1114,6 +1115,69 @@ func unreachableOnRenew(status decider.Status) decider.Decider {
 		}
 		return admitResponse("dec-acquire"), nil
 	})
+}
+
+// A closed circuit admits any amount, so its unit totals can pass MaxInt64.
+func TestUnitTotalsDoNotOverflow(t *testing.T) {
+	const half = math.MaxInt64 / 2
+	tests := []struct {
+		name   string
+		quota  int64 // 0 is unlimited
+		amount int64
+		admits int // of three equal amounts
+	}{
+		{"no quota", 0, half, 2},
+		{"largest quota", math.MaxInt64, half, 2},
+		{"quota below the total", half, half, 1},
+		{"small amounts", 0, 1, 3},
+	}
+	for _, tt := range tests {
+		setup := func(t *testing.T) *Engine {
+			e, _, _ := newTestEngine(t, baseClock(), []resource.Manifest{
+				manifest("up", resource.ModelCircuit, 1, resource.UnknownHoldCursor),
+			}, nil, func(cfg *Config) {
+				cfg.DefaultQuota = Quota{MaxUnits: map[string]int64{"up": tt.quota}}
+			})
+			return e
+		}
+		check := func(t *testing.T, e *Engine, admits int) {
+			t.Helper()
+			if got, want := e.holders["h1"].units["up"], tt.amount*int64(tt.admits); admits != tt.admits || got != want {
+				t.Fatalf("admitted %d holding %d, want %d holding %d", admits, got, tt.admits, want)
+			}
+		}
+		t.Run(tt.name+" acquire", func(t *testing.T) {
+			e := setup(t)
+			admits := 0
+			for i := range 3 {
+				if acquireVerdict(t, e, work(fmt.Sprintf("u%d", i), "h1", map[string]int64{"up": tt.amount}, "")) == quelor.Admit {
+					admits++
+				}
+			}
+			check(t, e, admits)
+		})
+		t.Run(tt.name+" renew", func(t *testing.T) {
+			e := setup(t)
+			lease := acquireLease(t, e, work("u", "h1", map[string]int64{"up": tt.amount}, ""), "")
+			admits := 1
+			for range 2 {
+				got, err := e.RenewLease(context.Background(), quelor.RenewRequest{
+					LeaseID: lease.ID, HolderID: "h1", Delta: map[string]int64{"up": tt.amount},
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got.Verdict.Kind == quelor.Admit {
+					admits++
+				}
+				lease = *got.Lease
+			}
+			check(t, e, admits)
+			if lease.Declared["up"] != tt.amount*int64(tt.admits) {
+				t.Fatalf("declared %d", lease.Declared["up"])
+			}
+		})
+	}
 }
 
 func TestRenewQuotaAndAtomicReserve(t *testing.T) {

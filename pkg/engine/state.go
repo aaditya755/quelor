@@ -13,6 +13,7 @@ type Event struct {
 	Resource string
 	At       time.Time
 	Token    string // wake grant token (Kind "wake")
+	Steps    int64  // windows that elapsed (Kind "window-reset")
 }
 
 type circuitMode int
@@ -232,9 +233,10 @@ func (s *resState) observe(status int, retryAfter time.Duration, now time.Time) 
 		if step < 1 {
 			step = 1
 		}
-		next := s.eff + step
-		if next > s.capacity {
-			next = s.capacity
+		// Compare before adding: eff + step can pass math.MaxInt64.
+		next := s.capacity
+		if step < s.capacity-s.eff {
+			next = s.eff + step
 		}
 		if next == s.eff {
 			return nil
@@ -323,14 +325,11 @@ func (s *resState) advance(now time.Time) []Event {
 		end := s.windowStart.Add(s.window)
 		if !end.After(now) {
 			steps := int64(now.Sub(s.windowStart) / s.window)
-			base := s.windowStart
-			for i := int64(0); i < steps; i++ {
-				at := base.Add(time.Duration(i+1) * s.window)
-				ev = append(ev, Event{Kind: "window-reset", Resource: s.id, At: at})
-			}
 			s.spent = 0
 			s.winID += uint64(steps)
-			s.windowStart = base.Add(time.Duration(steps) * s.window)
+			s.windowStart = s.windowStart.Add(time.Duration(steps) * s.window)
+			// One event however many windows were missed, at the latest boundary.
+			ev = append(ev, Event{Kind: "window-reset", Resource: s.id, At: s.windowStart, Steps: steps})
 		}
 	}
 	if s.blocked && !s.blockedUntil.IsZero() && !now.Before(s.blockedUntil) {
