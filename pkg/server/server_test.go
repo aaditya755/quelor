@@ -52,6 +52,9 @@ func TestRoutingAndBadJSON(t *testing.T) {
 		{http.MethodPost, "/v1/lease/settle", "not-json", 400},
 		{http.MethodDelete, "/v1/lease/settle", "", 405},
 		{http.MethodPost, "/v1/observe", "", 400},
+		{http.MethodPost, "/v1/observe", `{"resource":"a","http_status":200} garbage`, 400},
+		{http.MethodPost, "/v1/observe", `{"resource":"a","http_status":200}{}`, 400},
+		{http.MethodPost, "/v1/observe", `{"resource":"a","http_status":200}` + " \n", 204},
 		{http.MethodGet, "/v1/observe", "", 405},
 		{http.MethodGet, "/missing", "", 404},
 	}
