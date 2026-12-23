@@ -71,6 +71,9 @@ func (e *Engine) AcquireLease(ctx context.Context, req quelor.AcquireRequest) (q
 	if env.UnitID == "" {
 		return refuse(quelor.Deny, "invalid-envelope:unit_id")
 	}
+	if len(env.Demands) == 0 {
+		return refuse(quelor.Deny, "invalid-envelope:demands")
+	}
 	for _, id := range settleSortedKeys(env.Demands) {
 		if env.Demands[id] <= 0 {
 			return refuse(quelor.Deny, "invalid-demand:"+id)
