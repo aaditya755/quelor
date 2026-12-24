@@ -36,7 +36,7 @@ Real output from a run of this command:
 admit github_api need=50 remaining=4823 reset=2026-11-01T09:31:10Z
 ```
 
-Exit codes: `0` admit (enough budget), `42` defer (not enough budget and you passed `--optional`), `43` degraded (not enough budget for a required demand, or the reading is unknown, for example no token). Unknown is never treated as available. Add `--json` for machine output.
+Exit codes: `0` admit (enough budget), `42` defer (not enough budget and you passed `--optional`), `43` degraded (not enough budget for a required demand, or the reading is unknown, for example no token). Unknown is never treated as available. A GitHub secondary rate limit also gives `42` with `--optional` (`43` without); its reason starts with `secondary_rate_limit`. Add `--json` for machine output, including `retry_after_seconds` when GitHub says how long to wait.
 
 ## The problem
 
@@ -72,6 +72,24 @@ admit github_api need=50 remaining=4950 reset=2026-10-31T15:00:00Z
 Exit codes are as in "Try it in 2 minutes" above. The Action keeps the existing `verdict` and `remaining` outputs. Gate later steps on `steps.gate.outputs.verdict == 'admit'`. Set `fail-on-defer: 'true'` to fail on `defer` or `degraded`.
 
 **Verdict names.** The engine's lease verdicts (`ADMIT`, `DEFER`, `SHED`, `DENY`; [docs/architecture.md](docs/architecture.md)) and the Action/CLI verdicts (`admit`, `defer`, `degraded`) are separate vocabularies, because the CLI does not run the engine. `admit` and `defer` mean what `ADMIT` and `DEFER` mean; `degraded` is a refusal of a required demand or an unknown reading and has no exact engine twin (closest: `DENY`). `SHED` (dropped by coalescing) exists only in the engine.
+
+To classify a completed execution, set `command: classify` and supply its
+`exit-code`, `http-status`, `timed-out` or `log-file` as appropriate. The step fails if
+`timed-out` is anything other than `true` or `false`.
+
+```yaml
+- name: Classify the execution
+  id: classify
+  uses: coherera/quelor@v0
+  with:
+    command: classify
+    http-status: '429'
+```
+
+The Action exports `failure_class`, using the same five classes as the CLI.
+It is empty for a successful execution. The equivalent machine-readable CLI
+invocation is `quelor classify --http-status 429 --json`, which emits
+`{"failure_class":"resource-exhausted"}`.
 
 ## Stop the agent tool stampede: `quelor mcp`
 
