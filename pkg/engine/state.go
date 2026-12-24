@@ -256,13 +256,16 @@ func (s *resState) setEff(v int64) {
 	}
 }
 
-// Failures are status >= 500 or 429. Any other positive status is a success.
+// circuitFailure reports whether status counts against a circuit: 5xx or 429.
+func circuitFailure(status int) bool { return status >= 500 || status == 429 }
+
+// Failures are given by circuitFailure. Any other positive status is a success.
 // Observations while the breaker is open do not close it; the half-open probe does.
 func (s *resState) observeCircuit(status int, now time.Time) []Event {
 	if status <= 0 {
 		return nil
 	}
-	failure := status >= 500 || status == 429
+	failure := circuitFailure(status)
 	switch s.circ {
 	case modeOpen:
 		return nil
@@ -315,6 +318,13 @@ func (s *resState) probeSettled(ok bool, now time.Time) []Event {
 		return s.tripClosed(now)
 	}
 	return s.tripOpen(now)
+}
+
+// probeReleased frees the probe slot without a verdict, so a half-open circuit
+// stays half-open and admits the next probe.
+func (s *resState) probeReleased() {
+	s.probeInFlight = false
+	s.probeDecided = false
 }
 
 func (s *resState) advance(now time.Time) []Event {

@@ -50,7 +50,7 @@ from files (`resource_files:`).
 | `hard_budget` | A spend counter that never refills. Settle refunds only `declared - consumed`. Available is effective capacity minus spent. |
 | `window_bucket` | Like a budget, but spent resets to 0 each `window`. A settle refunds unused quantity only if the lease was taken in the current window. |
 | `gcra` | A token bucket refilled continuously: `capacity` tokens per `window`. Unused tokens are refunded on settle, capped at capacity. |
-| `circuit` | A dependency breaker. Closed admits freely. After `failure_threshold` consecutive failures (HTTP 5xx or 429 observed) it opens and refuses for `open_for`, then goes half-open and admits one probe. A successful probe closes it; a failed one reopens it. Observations while open do not close it. |
+| `circuit` | A dependency breaker. Closed admits freely. After `failure_threshold` consecutive failures (HTTP 5xx or 429 observed, or a settle classed `dependency_unavailable`) it opens and refuses for `open_for`, then goes half-open and admits one probe. A successful probe closes it; a failed one reopens it. A probe settled without an outcome or an observation decides nothing, and the next one is admitted. Observations while open do not close it. |
 
 AIMD applies to `lease`, `hard_budget`, `window_bucket` and `gcra`. HTTP 429 or 503
 halves the effective capacity (never below `min_capacity`); each 2xx or 3xx observation
