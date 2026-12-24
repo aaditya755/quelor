@@ -70,6 +70,10 @@ func TestDecide(t *testing.T) {
 	negative.Remaining = -1
 	aboveLimit := base
 	aboveLimit.Remaining = 5001
+	atLimit := base
+	atLimit.Remaining = 5000
+	noLimit := plenty
+	noLimit.Limit = 0
 
 	tests := []decideRow{
 		dr("admit", plenty, nil, 50, false, "admit", 0, 4950, true, "remaining covers need"),
@@ -84,6 +88,8 @@ func TestDecide(t *testing.T) {
 		dr("negative need", plenty, nil, -5, false, "degraded", 43, 0, false, "need -5 is not positive", "not treated as available"),
 		dr("negative remaining", negative, nil, 50, true, "degraded", 43, 0, false, "remaining -1 is negative", "not treated as available"),
 		dr("remaining above limit", aboveLimit, nil, 50, false, "degraded", 43, 0, false, "remaining 5001 is above the limit 5000", "not treated as available"),
+		dr("remaining at the limit admits", atLimit, nil, 50, false, "admit", 0, 5000, true, "remaining covers need"),
+		dr("missing limit", noLimit, nil, 50, false, "degraded", 43, 0, false, "remaining 4950 is above the limit 0", "not treated as available"),
 	}
 
 	for _, tt := range tests {
