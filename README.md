@@ -36,7 +36,7 @@ Real output from a run of this command:
 admit github_api need=50 remaining=4823 reset=2026-11-01T09:31:10Z
 ```
 
-Exit codes: `0` admit (enough budget), `42` defer (not enough budget and you passed `--optional`), `43` degraded (not enough budget for a required demand, or the reading is unknown, for example no token). Unknown is never treated as available. Add `--json` for machine output.
+Exit codes: `0` admit (enough budget), `42` defer (not enough budget and you passed `--optional`), `43` degraded (not enough budget for a required demand, or the reading is unknown, for example no token). Unknown is never treated as available. A GitHub secondary rate limit also gives `42` with `--optional` (`43` without); its reason starts with `secondary_rate_limit`. Add `--json` for machine output, including `retry_after_seconds` when GitHub says how long to wait.
 
 ## The problem
 
