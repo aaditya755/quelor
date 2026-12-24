@@ -34,7 +34,7 @@ from files (`resource_files:`).
 | --- | --- | --- |
 | `id` | Resource id, the key used in `Envelope.Demands`. Required. | |
 | `capacity_model` | One of the five models below. Required. | |
-| `capacity` | Declared capacity. Must be above 0, except `circuit`, where 0 is allowed. | |
+| `capacity` | Declared capacity. Must be above 0, except `circuit`, where 0 is allowed. At most 2^53 for `gcra`. | |
 | `window` | Duration string. Required above 0 for `gcra` and `window_bucket`. | |
 | `freshness_ttl` | A reading older than this is stale. 0 means never stale. | 0 |
 | `unknown_policy` | What to do when a reading is unknown or stale. | `defer_short` |

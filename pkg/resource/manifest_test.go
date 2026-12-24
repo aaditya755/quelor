@@ -52,6 +52,8 @@ func TestManifestValidate(t *testing.T) {
 		{name: "gcra zero capacity", m: Manifest{ID: "a", CapacityModel: ModelGCRA, Capacity: 0, Window: Duration(time.Second)}, want: "capacity must be > 0"},
 		{name: "lease negative capacity", m: Manifest{ID: "a", CapacityModel: ModelLease, Capacity: -1}, want: "capacity must be > 0"},
 		{name: "circuit negative capacity", m: Manifest{ID: "a", CapacityModel: ModelCircuit, Capacity: -2}, want: "capacity must be >= 0"},
+		{name: "gcra largest capacity", m: Manifest{ID: "a", CapacityModel: ModelGCRA, Capacity: 1 << 53, Window: Duration(time.Second)}, want: ""},
+		{name: "gcra capacity too large", m: Manifest{ID: "a", CapacityModel: ModelGCRA, Capacity: 1<<53 + 1, Window: Duration(time.Second)}, want: "gcra capacity must be <= 9007199254740992"},
 		{name: "gcra missing window", m: Manifest{ID: "a", CapacityModel: ModelGCRA, Capacity: 1}, want: "window must be > 0"},
 		{name: "window bucket zero window", m: Manifest{ID: "a", CapacityModel: ModelWindowBucket, Capacity: 1, Window: 0}, want: "window must be > 0"},
 		{name: "lease negative window", m: Manifest{ID: "a", CapacityModel: ModelLease, Capacity: 1, Window: Duration(-time.Second)}, want: "window must be >= 0"},
