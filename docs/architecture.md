@@ -44,8 +44,9 @@ In order, from `AcquireLease` (`pkg/engine/acquire.go`):
 
 1. Authenticate the holder. A configured shared or per-holder token is compared in
    constant time; failure is `DENY unauthenticated-holder` (HTTP 401).
-2. Validate the envelope: non-empty `unit_id`, positive demands, every demanded resource
-   registered (`DENY invalid-envelope:unit_id`, `invalid-demand:<id>`, `unknown-resource:<id>`).
+2. Validate the envelope: non-empty `unit_id`, at least one demand, positive demands, every
+   demanded resource registered (`DENY invalid-envelope:unit_id`, `invalid-envelope:demands`,
+   `invalid-demand:<id>`, `unknown-resource:<id>`).
    A passed `deadline` is `SHED deadline-passed`.
 3. If the unit already holds a lease, return it (replay, never a double reservation).
 4. Read every demanded resource. Readings carry `known`, `stale`, `age_ms`; only
