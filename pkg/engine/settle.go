@@ -470,7 +470,10 @@ func (e *Engine) settleActiveLocked(rec *leaseRec, req quelor.SettleRequest, now
 			if s == nil {
 				continue
 			}
-			if rec.superseded {
+			if rec.superseded || req.Outcome == nil {
+				// Without an outcome nobody said how the probe went, and
+				// unknown is not a success. An observation has already
+				// decided above.
 				s.probeReleased()
 				continue
 			}

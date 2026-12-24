@@ -69,6 +69,11 @@ func TestCircuitCountsCallsWithoutStatus(t *testing.T) {
 		settleWith(t, e, acquireLease(t, e, upWork("a"), ""), &quelor.ExecutionOutcome{ExitCode: 1, HTTPStatus: 503})
 		wantCircuit(t, e, modeClosed)
 	})
+	t.Run("a 4xx is an answer, even when the job failed", func(t *testing.T) {
+		e, _ := circuitEngine(t, 1)
+		settleWith(t, e, acquireLease(t, e, upWork("a"), ""), &quelor.ExecutionOutcome{ExitCode: 1, HTTPStatus: 404})
+		wantCircuit(t, e, modeClosed)
+	})
 	t.Run("a defect in the job is not the dependency's failure", func(t *testing.T) {
 		e, _ := circuitEngine(t, 1)
 		settleWith(t, e, acquireLease(t, e, upWork("a"), ""), &quelor.ExecutionOutcome{ExitCode: 1, Log: "--- FAIL: TestAdd\n"})
@@ -96,6 +101,38 @@ func TestCircuitFailedProbeReopens(t *testing.T) {
 			e := halfOpen(t)
 			settleWith(t, e, acquireLease(t, e, upWork("probe"), ""), &tt.outcome, tt.obs...)
 			wantCircuit(t, e, tt.want)
+		})
+	}
+}
+
+func TestCircuitProbeWithoutOutcome(t *testing.T) {
+	up := quelor.Observation{Resource: "up", HTTPStatus: 200}
+	down := quelor.Observation{Resource: "up", HTTPStatus: 503}
+	tests := []struct {
+		name       string
+		superseded bool
+		obs        []quelor.Observation
+		want       circuitMode
+	}{
+		{name: "nothing reported", want: modeHalfOpen},
+		{name: "observed 200", obs: []quelor.Observation{up}, want: modeClosed},
+		{name: "observed 503", obs: []quelor.Observation{down}, want: modeOpen},
+		{name: "superseded, observed 200", superseded: true, obs: []quelor.Observation{up}, want: modeClosed},
+		{name: "superseded, observed 503", superseded: true, obs: []quelor.Observation{down}, want: modeOpen},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := halfOpen(t)
+			probe := acquireLease(t, e, upWork("probe"), "")
+			e.mu.Lock()
+			e.leases[probe.ID].superseded = tt.superseded
+			e.mu.Unlock()
+			settleWith(t, e, probe, nil, tt.obs...)
+			wantCircuit(t, e, tt.want)
+			if tt.want == modeHalfOpen {
+				// The slot is free again for the next probe.
+				acquireLease(t, e, upWork("next"), "")
+			}
 		})
 	}
 }
