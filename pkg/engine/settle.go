@@ -214,6 +214,7 @@ func (e *Engine) SettleLease(ctx context.Context, req quelor.SettleRequest) (que
 		stored.Declared = settleCloneI64(stored.Declared)
 		stored.Consumed = settleCloneI64(stored.Consumed)
 		stored.Delta = settleCloneI64(stored.Delta)
+		stored.Stamps = append([]string(nil), stored.Stamps...)
 		return stored, nil
 	}
 	span.RecordError(ErrUnknownLease)
@@ -257,7 +258,10 @@ func (e *Engine) Observe(ctx context.Context, o quelor.Observation) error {
 }
 
 // releaseLocked returns reserved capacity for rec. The caller holds e.mu.
-// Nil consumed means the reservation was fully used. The lease is dropped from
+// Nil consumed means the reservation was fully used. Consumption above the
+// declared amount is charged to budget and window models and stamped
+// overspend:<id>; it is clamped for other models and for a window that has
+// already reset. The lease is dropped from
 // the active indexes. Settled history and traces are the caller's job.
 // Probe closure for reason "settle" is owned by SettleLease. Every other reason
 // (including "expire") settles an in-flight circuit probe as failure so the
@@ -271,8 +275,14 @@ func (e *Engine) releaseLocked(rec *leaseRec, consumed map[string]int64, now tim
 	cons := make(map[string]int64, len(declared))
 	delta := make(map[string]int64, len(declared))
 	var probeEvs []Event
+	var stamps []string
 
 	for _, id := range settleSortedKeys(declared) {
+		s := e.res[id]
+		var win uint64
+		if rec.windows != nil {
+			win = rec.windows[id]
+		}
 		decl := declared[id]
 		c := decl
 		if consumed != nil {
@@ -281,19 +291,18 @@ func (e *Engine) releaseLocked(rec *leaseRec, consumed map[string]int64, now tim
 				c = 0
 			}
 			if c > decl {
-				c = decl
+				if s != nil && s.chargesOverage(win) {
+					stamps = append(stamps, "overspend:"+id)
+				} else {
+					c = decl
+				}
 			}
 		}
 		cons[id] = c
 		delta[id] = decl - c
 
-		s := e.res[id]
 		if s == nil {
 			continue
-		}
-		var win uint64
-		if rec.windows != nil {
-			win = rec.windows[id]
 		}
 		s.giveBack(decl, c, win, now)
 		if reason != "settle" && rec.probe != nil && rec.probe[id] {
@@ -342,6 +351,7 @@ func (e *Engine) releaseLocked(rec *leaseRec, consumed map[string]int64, now tim
 		Declared: declared,
 		Consumed: cons,
 		Delta:    delta,
+		Stamps:   stamps,
 	}
 }
 
@@ -391,6 +401,7 @@ func (e *Engine) storeSettledLocked(res quelor.SettleResult) {
 	cp.Declared = settleCloneI64(res.Declared)
 	cp.Consumed = settleCloneI64(res.Consumed)
 	cp.Delta = settleCloneI64(res.Delta)
+	cp.Stamps = append([]string(nil), res.Stamps...)
 	cp.Duplicate = false
 	if _, exists := e.settled[cp.LeaseID]; !exists {
 		e.settledQ = append(e.settledQ, cp.LeaseID)
@@ -712,6 +723,7 @@ func (e *Engine) queueSettleTrace(q *traceQueue, rec *leaseRec, done settleExec,
 		LeaseID:       rec.lease.ID,
 		DeciderStatus: trace.DeciderStatusNone,
 		RuleIDs:       ruleIDs,
+		Stamps:        done.result.Stamps,
 		Declared:      settleCloneI64(done.result.Declared),
 		Consumed:      settleCloneI64(done.result.Consumed),
 		Outcome:       outcome,
