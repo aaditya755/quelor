@@ -36,7 +36,7 @@ from files (`resource_files:`).
 | `capacity_model` | One of the five models below. Required. | |
 | `capacity` | Declared capacity. Must be above 0, except `circuit`, where 0 is allowed. | |
 | `window` | Duration string. Required above 0 for `gcra` and `window_bucket`. | |
-| `freshness_ttl` | A reading older than this is stale and is not usable capacity. | 60s |
+| `freshness_ttl` | A reading older than this is stale and is not usable capacity. 0 means the default, 60s. It used to mean never stale; to get close to that, set a long duration. | 60s |
 | `unknown_policy` | What to do when a reading is unknown or stale. | `defer_short` |
 | `min_capacity` | Floor for AIMD shrinking. Must not exceed `capacity` for models that use AIMD. The `circuit` model does not use this floor. | 1 |
 | `failure_threshold` | Consecutive failures that open a circuit. | 3 |

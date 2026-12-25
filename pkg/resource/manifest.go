@@ -148,7 +148,8 @@ const DefaultFreshnessTTL = Duration(60 * time.Second)
 
 // WithDefaults fills zero-valued policy, freshness TTL, AIMD floor, circuit
 // threshold, and open_for. Zero means "unset": freshness_ttl 60s, min_capacity 1,
-// failure_threshold 3, open_for 30s, unknown_policy defer_short. The same defaults apply for every capacity model.
+// failure_threshold 3, open_for 30s, unknown_policy defer_short. The same
+// defaults apply for every capacity model.
 func (m *Manifest) WithDefaults() {
 	if m.UnknownPolicy == "" {
 		m.UnknownPolicy = UnknownDeferShort
