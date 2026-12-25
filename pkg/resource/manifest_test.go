@@ -208,7 +208,7 @@ func TestParseDefaults(t *testing.T) {
 		CapacityModel:    ModelLease,
 		Capacity:         4,
 		Window:           0,
-		FreshnessTTL:     0,
+		FreshnessTTL:     DefaultFreshnessTTL,
 		UnknownPolicy:    UnknownDeferShort,
 		MinCapacity:      1,
 		FailureThreshold: 3,
@@ -469,13 +469,13 @@ func TestModelCreditExampleManifest(t *testing.T) {
 	want := []Manifest{
 		{
 			ID: "model_credits_monthly", CapacityModel: ModelWindowBucket,
-			Capacity: 20000, Window: Duration(720 * time.Hour),
+			Capacity: 20000, Window: Duration(720 * time.Hour), FreshnessTTL: DefaultFreshnessTTL,
 			UnknownPolicy: UnknownDeferShort, MinCapacity: 1,
 			FailureThreshold: 3, OpenFor: Duration(30 * time.Second),
 		},
 		{
 			ID: "model_spend_lifetime", CapacityModel: ModelHardBudget,
-			Capacity: 50000, UnknownPolicy: UnknownDeny, MinCapacity: 1,
+			Capacity: 50000, FreshnessTTL: DefaultFreshnessTTL, UnknownPolicy: UnknownDeny, MinCapacity: 1,
 			FailureThreshold: 3, OpenFor: Duration(30 * time.Second),
 		},
 	}

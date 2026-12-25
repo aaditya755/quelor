@@ -142,12 +142,20 @@ func (p UnknownPolicy) Verdict() quelor.VerdictKind {
 	}
 }
 
-// WithDefaults fills zero-valued policy, AIMD floor, circuit threshold, and open_for.
-// Zero means "unset": min_capacity 1, failure_threshold 3, open_for 30s,
-// unknown_policy defer_short. The same defaults apply for every capacity model.
+// DefaultFreshnessTTL is how long a reading stays usable when the manifest does
+// not say, so that a reader stuck on an old value stops counting as capacity.
+const DefaultFreshnessTTL = Duration(60 * time.Second)
+
+// WithDefaults fills zero-valued policy, freshness TTL, AIMD floor, circuit
+// threshold, and open_for. Zero means "unset": freshness_ttl 60s, min_capacity 1,
+// failure_threshold 3, open_for 30s, unknown_policy defer_short. The same
+// defaults apply for every capacity model.
 func (m *Manifest) WithDefaults() {
 	if m.UnknownPolicy == "" {
 		m.UnknownPolicy = UnknownDeferShort
+	}
+	if m.FreshnessTTL == 0 {
+		m.FreshnessTTL = DefaultFreshnessTTL
 	}
 	if m.MinCapacity == 0 {
 		m.MinCapacity = 1
